@@ -1,9 +1,10 @@
-
 import pandas as pd
 import psycopg2
 from sqlalchemy import create_engine
 
 def run_sql_query(connection_params: dict, query: str) -> None:
+    connection = None
+    cursor = None
     try:
         connection = psycopg2.connect(**connection_params)
 
@@ -31,6 +32,7 @@ def run_sql_query(connection_params: dict, query: str) -> None:
     return None
 
 def populate_dataframe_to_database(connection_params: dict, df: pd.DataFrame, table_name:str) -> None:
+    engine = None
     try:
         # Extract connection parameters
         db_url = f"postgresql+psycopg2://{connection_params['user']}:{connection_params['password']}@{connection_params['host']}:{connection_params['port']}/{connection_params['database']}"
@@ -55,6 +57,22 @@ def populate_dataframe_to_database(connection_params: dict, df: pd.DataFrame, ta
             engine.dispose()
 
     return None
+
+def read_export(path: str) -> pd.DataFrame:
+    """Read a YouTube Studio export, filling blank numbers with 0 and leaving blank text empty."""
+    # Only blanks are missing values: the default settings would also drop "NA", the code for Namibia.
+    df = pd.read_csv(path, keep_default_na=False, na_values=[""])
+    numeric_columns = df.select_dtypes("number").columns
+    df[numeric_columns] = df[numeric_columns].fillna(0)
+    return df
+
+def drop_total_rows(df: pd.DataFrame) -> pd.DataFrame:
+    """Drop the "Total" summary row that YouTube Studio adds to its table exports."""
+    return df[df.iloc[:, 0] != "Total"].reset_index(drop=True)
+
+def merge_totals(df: pd.DataFrame) -> pd.DataFrame:
+    """Collapse the repeated daily totals from each export into one row per date."""
+    return df.groupby("Date", as_index=False).first()
 
 def create_table_query(df: pd.DataFrame, table_name: str) -> str:
     try:

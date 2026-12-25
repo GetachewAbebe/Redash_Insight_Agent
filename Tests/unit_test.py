@@ -1,54 +1,73 @@
-import unittest
-from unittest.mock import MagicMock
+import contextlib
+import io
 import os
 import sys
+import unittest
+from unittest import mock
+
+import pandas as pd
 import psycopg2
 
-sys.path.append(os.path.abspath(os.path.join('../Scripts')))
-from scripts import run_sql_query
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Scripts"))
+from utils import create_table_query, drop_total_rows, merge_totals, read_export, run_sql_query
+
+CONNECTION_PARAMS = {"dbname": "test_db", "user": "test_user", "host": "test_host"}
+
 
 class TestRunSQLQuery(unittest.TestCase):
+    def run_query(self, query):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            run_sql_query(CONNECTION_PARAMS, query)
+        return output.getvalue()
 
-    def setUp(self):
-        # Define your connection parameters for testing
-        self.test_connection_params = {
-            'dbname': 'your_test_db',
-            'user': 'your_test_user',
-            'password': 'your_test_password',
-            'host': 'your_test_host',
-            'port': 'your_test_port'
-        }
+    @mock.patch("utils.psycopg2.connect")
+    def test_success(self, connect):
+        self.assertIn("Log success", self.run_query("SELECT 1"))
 
-    def test_run_sql_query_success(self):
-        # Define a test SQL query
-        test_query = "INSERT INTO your_table (column1, column2) VALUES (value1, value2);"
+        connect.assert_called_once_with(**CONNECTION_PARAMS)
+        connection = connect.return_value
+        connection.cursor.return_value.execute.assert_called_once_with("SELECT 1")
+        connection.commit.assert_called_once_with()
+        connection.close.assert_called_once_with()
 
-        # Mock the psycopg2.connect method
-        psycopg2.connect = MagicMock()
+    @mock.patch("utils.psycopg2.connect")
+    def test_query_error_is_logged(self, connect):
+        connection = connect.return_value
+        connection.cursor.return_value.execute.side_effect = psycopg2.ProgrammingError("bad SQL")
 
-        # Call the function with the test parameters
-        run_sql_query(self.test_connection_params, test_query)
+        self.assertIn("Log the error:  bad SQL", self.run_query("INVALID"))
+        connection.commit.assert_not_called()
+        connection.close.assert_called_once_with()
 
-        # Assert that psycopg2.connect was called with the correct parameters
-        psycopg2.connect.assert_called_once_with(**self.test_connection_params)
+    @mock.patch("utils.psycopg2.connect", side_effect=psycopg2.OperationalError("no server"))
+    def test_connection_error_is_logged(self, connect):
+        self.assertIn("no server", self.run_query("SELECT 1"))
 
-    def test_run_sql_query_error(self):
-        # Define a test SQL query that will cause an error
-        test_query = "INVALID SQL QUERY;"
 
-        # Mock the psycopg2.connect method
-        psycopg2.connect = MagicMock()
+class TestDataPreparation(unittest.TestCase):
+    def test_export_keeps_namibia_and_fills_only_numbers(self):
+        df = read_export(io.StringIO("Geography,Name,Views\nNA,,\nET,Ethiopia,5\n"))
+        self.assertEqual(df["Geography"].tolist(), ["NA", "ET"])
+        self.assertTrue(pd.isna(df["Name"][0]))
+        self.assertEqual(df["Views"].tolist(), [0, 5])
 
-        # Call the function with the test parameters
-        run_sql_query(self.test_connection_params, test_query)
+    def test_total_row_is_dropped(self):
+        df = pd.DataFrame({"Cities": ["Total", "a", "b"], "Views": [30, 20, 10]})
+        self.assertEqual(drop_total_rows(df)["Cities"].tolist(), ["a", "b"])
 
-        # Assert that psycopg2.connect was called with the correct parameters
-        psycopg2.connect.assert_called_once_with(**self.test_connection_params)
+    def test_totals_are_merged_by_date(self):
+        views = pd.DataFrame({"Date": ["2020-01-01", "2020-01-02"], "Views": [1, 2]})
+        shares = pd.DataFrame({"Date": ["2020-01-01", "2020-01-02"], "Shares": [3, 4]})
+        merged = merge_totals(pd.concat([views, views, shares], ignore_index=True))
+        self.assertEqual(merged["Date"].tolist(), ["2020-01-01", "2020-01-02"])
+        self.assertEqual(merged["Views"].tolist(), [1, 2])
+        self.assertEqual(merged["Shares"].tolist(), [3, 4])
 
-        # Assert that the error message is logged
-        # This depends on how you handle errors in your actual code
-        # You may need to modify this part based on your logging approach
-        self.assertIn("Log the error:", self.capturedOutput.getvalue())
+    def test_chart_tables_use_a_composite_key(self):
+        df = pd.DataFrame({"Date": ["2020-01-01"], "Cities": ["a"], "Views": [1]})
+        self.assertIn('PRIMARY KEY ("Date", "Cities")', create_table_query(df, "cities_chart_data"))
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     unittest.main()

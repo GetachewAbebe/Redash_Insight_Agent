@@ -47,10 +47,10 @@ Install Yarn 1.x
 ```
 npm install --global yarn@1.22.19
 ```
-Clone the Redash source code and install the NodeJS dependencies
+Clone this repository and install the NodeJS dependencies
 ```
-git clone https://github.com/birehan/Redash-NLP-Chatbot-Analytics
-cd redash
+git clone https://github.com/GetachewAbebe/Redash_Insight_Agent.git
+cd Redash_Insight_Agent/redash
 yarn
 ```
 Generate your local environment variables file
@@ -83,10 +83,45 @@ Start Redash locally, using the docker images you just built
 make create_database
 make up
 ```
-The Redash web interface should also be available at http://localhost:5001, ready to be configured.
+The Redash web interface should also be available at http://localhost:5001, ready to be configured. If port 5001 or 15432 is already in use, choose others: `REDASH_PORT=5002 POSTGRES_PORT=15433 make up`.
 
 Once you've finished confirming everything works the way you want, then shut down the containers with:
 
 ```
 make down
 ```
+
+## YouTube data and the data API
+These steps run from the repository root and need Python 3.9 or later and a PostgreSQL database.
+
+```
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+Create a `.env` file in the repository root with your database details:
+
+```
+POSTGRES_HOST=localhost
+POSTGRES_PORT=5432
+POSTGRES_DATABASE=postgres
+POSTGRES_USERNAME=postgres
+POSTGRES_PASSWORD=your-password
+```
+Load the data by running `NoteBooks/data_loader.ipynb` (this needs Jupyter). Then start the API:
+
+```
+cd Backend
+python app.py
+```
+Each table is available as JSON, for example http://localhost:5000/data/cities_table_data. The Redash chat does not use this API yet.
+
+## Tests
+```
+python -m unittest discover -s Tests -p "*_test.py"
+```
+
+## Credits
+- Built with contributions from Getachew Abebe and Daisy Cherono.
+- [Redash](https://github.com/getredash/redash), under the licence in `redash/LICENSE`.
+- The chat interface is based on [birehan/Redash-NLP-Chatbot-Analytics](https://github.com/birehan/Redash-NLP-Chatbot-Analytics), released under the Unlicense.

@@ -1,0 +1,57 @@
+# GitHub only runs workflows from this folder; redash/.github is Redash's own and is inactive here.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m unittest discover -s Tests -p "*_test.py" -v
+
+  chat-frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: redash
+    env:
+      CYPRESS_INSTALL_BINARY: 0
+      PUPPETEER_SKIP_CHROMIUM_DOWNLOAD: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18
+      - run: npm install --global --force yarn@1.22.22
+      - run: yarn --frozen-lockfile --network-concurrency 1
+      - run: yarn jest client/app/components/chat
+
+  chat-backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: redash
+    env:
+      FRONTEND_BUILD_MODE: 0
+      INSTALL_GROUPS: main,dev
+      REDASH_COOKIE_SECRET: ci-only-cookie-secret
+      REDASH_SECRET_KEY: ci-only-secret-key
+    steps:
+      - uses: actions/checkout@v4
+      - run: touch .env
+      - run: docker compose build server
+      - run: docker compose up -d --wait postgres redis
+      - run: make test_db
+      - run: docker compose run --rm server tests tests/handlers/test_chat.py

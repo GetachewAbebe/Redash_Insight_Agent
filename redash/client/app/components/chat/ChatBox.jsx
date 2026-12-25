@@ -1,4 +1,5 @@
 import React,{ useState} from 'react'
+import { get } from 'lodash';
 import redashpng from "@/assets/images/favicon-96x96.png";
 import './chatbox.less'
 import Chat from '@/services/chat';
@@ -7,6 +8,7 @@ import { FaCheck } from "react-icons/fa6";
 import SyntaxHighlighter from 'react-syntax-highlighter';
 import { docco } from 'react-syntax-highlighter/dist/esm/styles/hljs';
 import copy from 'copy-to-clipboard';
+import splitAnswerParts from './splitAnswerParts';
 
 
 export default function ChatBox() {
@@ -34,13 +36,14 @@ export default function ChatBox() {
     const requestOptions = {
         question: text
     };
-    const response = await Chat.openai(requestOptions);
-    const data = {
-      sender: "bot",
-      text: response.answer
-    };
-     setChatHistory((history) => [...history, data]);
-     setInput("");
+    let answer;
+    try {
+      const response = await Chat.openai(requestOptions);
+      answer = response.answer;
+    } catch (error) {
+      answer = get(error, "response.data.message", "Something went wrong. Please try again.");
+    }
+    setChatHistory((history) => [...history, { sender: "bot", text: answer }]);
   }
 
   const handleCopy = (content) => {
@@ -56,55 +59,6 @@ export default function ChatBox() {
     }, 2000); // Change the duration (in milliseconds) as needed
   };
 
-  const formatingCode = (code) => {
-    // Split the code by lines to remove unnecessary white spaces
-    const lines = code.split(/\s*(?=<)/);
-    
-    // Remove leading and trailing white spaces from each line
-    const trimmedLines = lines.map((line) => line.trim());
-    
-    // Join the lines with line breaks and indentation
-    const formattedCode = trimmedLines.join('\n');
-    
-    return formattedCode;
-  };
-
-  const splitAnswerParts = (answer) => {
-    const parts = [];
-    const codeRegex = /```([\s\S]*?)```/g;
-  
-    let match;
-    let lastIndex = 0;
-  
-    while ((match = codeRegex.exec(answer))) {
-      const codeContent = match[1].trim();
-  
-      if (match.index > lastIndex) {
-        const textContent = answer.substring(lastIndex, match.index).trim();
-        parts.push({ type: 'text', content: textContent });
-      }
-  
-      const lines = codeContent.split('\n');
-      const firstLine = lines[0].trim();
-      const firstWord = firstLine.split(' ')[0];
-      const firstLineEndIndex = codeContent.indexOf(' ') + 1;
-      const remainingCode = codeContent.substring(firstLineEndIndex).trim();
-      const formattedCodeContent = formatingCode(remainingCode); // Process the remaining code through formatingCode function
-  
-      parts.push({ type: 'code', firstWord, content: formattedCodeContent });
-  
-      lastIndex = match.index + match[0].length;
-    }
-  
-    if (lastIndex < answer.length) {
-      const textContent = answer.substring(lastIndex).trim();
-      parts.push({ type: 'text', content: textContent });
-    }
-  
-    return parts;
-  };
-
-  
   return (
     <>
       {open?
@@ -141,11 +95,11 @@ export default function ChatBox() {
                                           )}
                                         </div>
                                         <div className=''>
-                                          {part.firstWord}
+                                          {part.language}
                                         </div>                            
                                     </div>
                                     <SyntaxHighlighter
-                                      language={part.firstWord}
+                                      language={part.language}
                                       style={docco}
                                       className='x-container'
                                       customStyle={{
