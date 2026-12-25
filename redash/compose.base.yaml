@@ -22,3 +22,6 @@ services:
       REDASH_PRODUCTION: ${REDASH_PRODUCTION:-true}
     env_file:
       - .env
+    # Lets the chat assistant reach Ollama on the host.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

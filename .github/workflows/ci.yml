@@ -54,4 +54,4 @@ jobs:
       - run: docker compose build server
       - run: docker compose up -d --wait postgres redis
       - run: make test_db
-      - run: docker compose run --rm server tests tests/handlers/test_chat.py
+      - run: docker compose run --rm server tests tests/test_chat.py tests/tasks/test_chat.py tests/handlers/test_chat.py

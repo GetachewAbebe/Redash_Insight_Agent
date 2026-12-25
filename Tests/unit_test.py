@@ -9,7 +9,7 @@ import pandas as pd
 import psycopg2
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Scripts"))
-from utils import create_table_query, drop_total_rows, merge_totals, read_export, run_sql_query
+from utils import add_missing_days, create_table_query, describe_table_query, drop_total_rows, merge_totals, read_export, run_sql_query
 
 CONNECTION_PARAMS = {"dbname": "test_db", "user": "test_user", "host": "test_host"}
 
@@ -53,8 +53,8 @@ class TestDataPreparation(unittest.TestCase):
         self.assertEqual(df["Views"].tolist(), [0, 5])
 
     def test_total_row_is_dropped(self):
-        df = pd.DataFrame({"Cities": ["Total", "a", "b"], "Views": [30, 20, 10]})
-        self.assertEqual(drop_total_rows(df)["Cities"].tolist(), ["a", "b"])
+        df = pd.DataFrame({"Cities": ["Total", "a", None, "Showing top 500 results"], "Views": [30, 20, 10, 0]})
+        self.assertEqual(drop_total_rows(df)["Views"].tolist(), [20, 10])
 
     def test_totals_are_merged_by_date(self):
         views = pd.DataFrame({"Date": ["2020-01-01", "2020-01-02"], "Views": [1, 2]})
@@ -63,6 +63,20 @@ class TestDataPreparation(unittest.TestCase):
         self.assertEqual(merged["Date"].tolist(), ["2020-01-01", "2020-01-02"])
         self.assertEqual(merged["Views"].tolist(), [1, 2])
         self.assertEqual(merged["Shares"].tolist(), [3, 4])
+
+    def test_missing_days_are_added(self):
+        table = pd.DataFrame({"Date": ["2020-01-03"], "Views": [3], "Watch time (hours)": [0.5]})
+        totals = pd.DataFrame({"Date": ["2020-01-02", "2020-01-03"], "Views": [2, 3], "Shares": [0, 1]})
+        complete = add_missing_days(table, totals)
+        self.assertEqual(complete["Date"].tolist(), ["2020-01-02", "2020-01-03"])
+        self.assertEqual(complete["Views"].tolist(), [2, 3])
+        self.assertTrue(pd.isna(complete["Watch time (hours)"][0]))
+        self.assertEqual(list(complete.columns), list(table.columns))
+
+    def test_tables_are_described(self):
+        df = pd.DataFrame({"Date": ["2020-01-01"], "Cities": ["a"], "Views": [1]})
+        self.assertIn("use cities_table_data", describe_table_query(df, "cities_chart_data"))
+        self.assertIn("TOTALS for each cities", describe_table_query(df.drop(columns="Date"), "cities_table_data"))
 
     def test_chart_tables_use_a_composite_key(self):
         df = pd.DataFrame({"Date": ["2020-01-01"], "Cities": ["a"], "Views": [1]})

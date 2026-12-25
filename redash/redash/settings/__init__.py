@@ -457,3 +457,11 @@ CSRF_TIME_LIMIT = int(os.environ.get("REDASH_CSRF_TIME_LIMIT", 3600 * 6))
 
 # Email blocked domains, use delimiter comma to separated multiple domains
 BLOCKED_DOMAINS = set_from_string(os.environ.get("REDASH_BLOCKED_DOMAINS", "qq.com"))
+
+# Chat assistant. Any OpenAI-compatible API works. The default is Ollama on the host machine,
+# so questions, table names and query results only leave the machine if this is changed.
+CHAT_BASE_URL = os.environ.get("REDASH_CHAT_BASE_URL", "http://host.docker.internal:11434/v1")
+CHAT_MODEL = os.environ.get("REDASH_CHAT_MODEL", "qwen2.5:3b")
+CHAT_API_KEY = os.environ.get("REDASH_CHAT_API_KEY", "")
+# Seconds to wait for each reply from the model.
+CHAT_TIMEOUT = int(os.environ.get("REDASH_CHAT_TIMEOUT", 120))
